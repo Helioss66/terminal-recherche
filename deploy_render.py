@@ -37,6 +37,13 @@ def call(url: str, token: str, method: str = "GET", body: dict | None = None) ->
     return json.loads(raw) if raw else None
 
 
+def unwrap(data: object) -> dict:
+    """Render enveloppe parfois la reponse : {"service": {...}}."""
+    if isinstance(data, dict) and isinstance(data.get("service"), dict):
+        return data["service"]
+    return data if isinstance(data, dict) else {}
+
+
 def sec_email() -> str:
     path = ROOT / ".env"
     if not path.exists():
@@ -83,7 +90,7 @@ def push_to_github(token: str) -> str:
 def find_service(token: str, owner: str) -> dict | None:
     services = call(f"https://api.render.com/v1/services?limit=100&name={SERVICE_NAME}", token)
     for entry in services or []:
-        service = entry.get("service") or entry
+        service = unwrap(entry)
         if service.get("name") == SERVICE_NAME:
             return service
     return None
@@ -110,7 +117,7 @@ def create_service(token: str, owner: str, repo_url: str, email: str) -> dict:
         },
     }
     try:
-        return call("https://api.render.com/v1/services", token, "POST", body)
+        return unwrap(call("https://api.render.com/v1/services", token, "POST", body))
     except urllib.error.HTTPError as exc:
         print("Render a refuse la creation :", exc.read().decode()[:500])
         raise SystemExit(1)
@@ -119,13 +126,13 @@ def create_service(token: str, owner: str, repo_url: str, email: str) -> dict:
 def wait_live(token: str, service_id: str) -> str:
     url = ""
     for _ in range(90):
-        service = call(f"https://api.render.com/v1/services/{service_id}", token)
+        service = unwrap(call(f"https://api.render.com/v1/services/{service_id}", token))
         details = service.get("serviceDetails") or {}
         url = details.get("url") or url
         deploys = call(f"https://api.render.com/v1/services/{service_id}/deploys?limit=1", token)
         status = ""
         if deploys:
-            status = (deploys[0].get("deploy") or deploys[0]).get("status", "")
+            status = unwrap(deploys[0]).get("status", "")
         print(f"  etat : {status or 'en attente'} {url}")
         if status == "live":
             return url
