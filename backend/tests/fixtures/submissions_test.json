@@ -1,0 +1,84 @@
+{
+  "cik": "0001045810",
+  "name": "NVIDIA CORP",
+  "sic": "3674",
+  "sicDescription": "Semiconductors & Related Devices",
+  "stateOfIncorporation": "DE",
+  "stateOfIncorporationDescription": "DE",
+  "fiscalYearEnd": "0131",
+  "category": "Large accelerated filer",
+  "entityType": "operating",
+  "tickers": ["NVDA"],
+  "exchanges": ["Nasdaq"],
+  "website": "https://www.nvidia.com",
+  "formerNames": [
+    {
+      "name": "NVIDIA CORP/CA",
+      "from": "1998-05-07T04:00:00.000Z",
+      "to": "2002-06-04T04:00:00.000Z"
+    }
+  ],
+  "addresses": {
+    "business": { "city": "Santa Clara", "stateOrCountry": "CA" }
+  },
+  "filings": {
+    "recent": {
+      "accessionNumber": [
+        "0001045810-25-000042",
+        "0001045810-25-000031",
+        "0001243821-25-000011",
+        "0001045810-25-000018",
+        "0001045810-25-000009",
+        "0001045810-26-000002",
+        "0001045810-25-000001"
+      ],
+      "form": ["10-K", "8-K", "4", "10-Q", "4", "8-K", "DEF 14A"],
+      "filingDate": [
+        "2025-02-26",
+        "2025-05-28",
+        "2025-06-03",
+        "2025-08-27",
+        "2025-09-15",
+        "2026-01-08",
+        "2025-04-10"
+      ],
+      "reportDate": [
+        "2025-01-26",
+        "2025-05-28",
+        "2025-06-02",
+        "2025-07-27",
+        "2025-09-14",
+        "2026-01-06",
+        "2025-04-10"
+      ],
+      "acceptanceDateTime": [
+        "2025-02-26T21:14:32.000Z",
+        "2025-05-28T20:02:11.000Z",
+        "2025-06-03T22:41:05.000Z",
+        "2025-08-27T20:31:44.000Z",
+        "",
+        "2026-01-08T16:05:00.000Z",
+        "2025-04-10T16:05:00.000Z"
+      ],
+      "primaryDocument": [
+        "nvda-20250126.htm",
+        "nvda-8k_20250528.htm",
+        "xslF345X06/wk-form4_1749000001.xml",
+        "nvda-20250727.htm",
+        "xslF345X06/wk-form4_1749000002.xml",
+        "nvda-8k_20260108.htm",
+        "nvda-def14a_2025.htm"
+      ],
+      "primaryDocDescription": [
+        "10-K",
+        "8-K",
+        "FORM 4",
+        "10-Q",
+        "FORM 4",
+        "8-K",
+        "DEF 14A"
+      ],
+      "items": ["", "2.02,9.01", "", "2.02,9.01", "", "2.02,9.01", ""]
+    }
+  }
+}

@@ -1,0 +1,12 @@
+.git
+.env
+data
+tmp
+frontend/node_modules
+**/node_modules
+backend/.venv
+backend/__pycache__
+**/__pycache__
+**/*.pyc
+**/.pytest_cache
+terminal-recherche.zip

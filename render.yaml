@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: terminal-recherche
+    runtime: docker
+    plan: free
+    region: frankfurt
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health
+    envVars:
+      - key: DATA_DIR
+        value: /tmp/data
+      # A saisir dans le tableau de bord Render : ton email de contact SEC.
+      - key: SEC_CONTACT_EMAIL
+        sync: false
