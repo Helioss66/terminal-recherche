@@ -1,7 +1,7 @@
 # Installer le terminal sur ton PC
 
 Le terminal est un site web qui tourne sur ton ordinateur. Un serveur Python lit les
-donnees SEC, Banque mondiale, FRED, CNBC et gold-api, puis affiche les cinq ecrans.
+donnees SEC, Banque mondiale, CNBC et gold-api, puis affiche les cinq ecrans.
 
 ## 1. Il te faut
 

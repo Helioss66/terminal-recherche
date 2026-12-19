@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -65,7 +65,7 @@ SERIES = (
         "label": "EUR / USD",
         "group": "changes",
         "unit": "ratio",
-        "fred": "DEXUSEU",
+        "cnbc": "EUR=",
         "decimals": 4,
     },
     {
@@ -73,7 +73,7 @@ SERIES = (
         "label": "USD / JPY",
         "group": "changes",
         "unit": "ratio",
-        "fred": "DEXJPUS",
+        "cnbc": "JPY=",
         "decimals": 2,
     },
     {
@@ -81,7 +81,7 @@ SERIES = (
         "label": "GBP / USD",
         "group": "changes",
         "unit": "ratio",
-        "fred": "DEXUSUK",
+        "cnbc": "GBP=",
         "decimals": 4,
     },
     {
@@ -89,7 +89,7 @@ SERIES = (
         "label": "USD / CNY",
         "group": "changes",
         "unit": "ratio",
-        "fred": "DEXCHUS",
+        "cnbc": "CNY=",
         "decimals": 4,
     },
     {
@@ -97,7 +97,7 @@ SERIES = (
         "label": "Brent",
         "group": "matieres",
         "unit": "USD/baril",
-        "fred": "DCOILBRENTEU",
+        "cnbc": "@LCO.1",
         "decimals": 2,
     },
     {
@@ -105,7 +105,7 @@ SERIES = (
         "label": "WTI",
         "group": "matieres",
         "unit": "USD/baril",
-        "fred": "DCOILWTICO",
+        "cnbc": "@CL.1",
         "decimals": 2,
     },
     {
@@ -149,7 +149,7 @@ def _number(value: Any) -> float | None:
 
 
 class MarketsService:
-    """CNBC pour les indices, FRED pour les series quotidiennes, gold-api pour l'or."""
+    """CNBC pour les indices, les changes et le petrole, gold-api pour l'or."""
 
     def __init__(
         self,
@@ -180,14 +180,14 @@ class MarketsService:
                 elif series.get("live") == "gold":
                     item = self._gold(series, refresh)
                 else:
-                    item = self._fred(series, refresh)
+                    continue
             except SourceError as exc:
                 warnings.append(f"{series['label']} : {exc}")
                 continue
             items.append(item)
 
         meta: dict[str, Any] = {
-            "source": "CNBC (indices), FRED (changes et petrole) et gold-api.com (or)",
+            "source": "CNBC (indices, changes et petrole) et gold-api.com (or)",
             "groups": list(GROUPS),
             "fetched_at": datetime.now(timezone.utc).isoformat(),
             "history_days": config.MARKET_HISTORY_DAYS,
@@ -236,6 +236,7 @@ class MarketsService:
                 "last": _number(row.get("last")),
                 "change": _number(row.get("change")),
                 "change_pct": _number(row.get("change_pct")),
+                "unchanged": str(row.get("change") or "").strip().upper() == "UNCH",
                 "date": row.get("last_time") or None,
             }
         if not quotes:
@@ -254,12 +255,21 @@ class MarketsService:
 
         value = quote.get("last")
         date = quote.get("date")
+        if value is not None and date:
+            day = str(date)[:10]
+            # Le cours du jour est plus recent que la courbe : on ajoute le point.
+            if len(day) == 10 and points and day > str(points[-1]["date"])[:10]:
+                points = [*points, {"date": day, "value": value}]
         if value is None and points:
             value = points[-1]["value"]
             date = points[-1]["date"]
 
         change = quote.get("change")
         change_pct = quote.get("change_pct")
+        # Chez CNBC, "UNCH" veut dire cours inchange.
+        if quote.get("unchanged") and value is not None:
+            change = 0.0
+            change_pct = 0.0
         if (change is None or change_pct is None) and len(points) > 1:
             previous = points[-2]["value"]
             if previous:
@@ -308,53 +318,6 @@ class MarketsService:
                 return []
             points = cached[0]
         return points[-config.MARKET_HISTORY_DAYS :]
-
-    def _fred(self, series: dict[str, Any], refresh: bool) -> dict[str, Any]:
-        key = f"fred_{series['fred']}"
-        cached = self.cache.load(key, config.MARKET_CACHE_SECONDS)
-        if cached and cached[1] and not refresh:
-            points = cached[0]
-        else:
-            try:
-                points = self._fetch_fred(series["fred"])
-                self.cache.store(key, points)
-            except (httpx.HTTPError, ValueError, IndexError) as exc:
-                if not cached:
-                    raise SourceError("serie indisponible pour le moment.") from exc
-                points = cached[0]
-
-        points = points[-config.MARKET_HISTORY_DAYS :]
-        return self._item(series, points, source="FRED (St. Louis Fed)")
-
-    def _fetch_fred(self, fred_id: str) -> list[dict[str, Any]]:
-        start = (
-            datetime.now(timezone.utc) - timedelta(days=config.MARKET_HISTORY_DAYS * 2)
-        ).date()
-        response = self._http.get(
-            config.FRED_CSV_URL,
-            params={"id": fred_id, "cosd": start.isoformat()},
-        )
-        response.raise_for_status()
-        lines = response.text.strip().splitlines()
-        if len(lines) < 2 or lines[0].startswith("<"):
-            raise ValueError("csv inattendu")
-
-        points: list[dict[str, Any]] = []
-        for line in lines[1:]:
-            parts = line.split(",")
-            if len(parts) < 2:
-                continue
-            day = parts[0].strip()
-            raw = parts[1].strip()
-            if not day or not raw or raw == ".":
-                continue
-            try:
-                points.append({"date": day, "value": float(raw)})
-            except ValueError:
-                continue
-        if not points:
-            raise ValueError("serie vide")
-        return points
 
     def _gold(self, series: dict[str, Any], refresh: bool) -> dict[str, Any]:
         key = "gold_spot"

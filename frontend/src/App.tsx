@@ -622,7 +622,7 @@ export default function App() {
       : activeScreen === "finances"
         ? "SEC XBRL"
         : activeScreen === "marches"
-          ? "CNBC · FRED · gold-api"
+          ? "CNBC · gold-api"
           : data
             ? data.meta.source
             : "SEC EDGAR";
@@ -967,7 +967,7 @@ export default function App() {
 
       <footer>
         <p>
-          Sources : SEC EDGAR, Banque mondiale, CNBC, FRED (St. Louis Fed) et gold-api. Outil
+          Sources : SEC EDGAR, Banque mondiale, CNBC et gold-api. Outil
           d'etude personnel, pas un conseil en investissement.
         </p>
       </footer>

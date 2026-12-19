@@ -26,12 +26,18 @@ WORLD_BANK_ROWS = {
 }
 
 CNBC_QUOTES = {
-    ".SPX": ("7,066.17", "12.30", "+0.28%"),
-    ".IXIC": ("23,587.96", "253.62", "+1.09%"),
-    ".DJI": ("48,993.88", "-152.11", "-0.31%"),
-    ".FCHI": ("8,230.29", "-30.55", "-0.37%"),
-    ".GDAXI": ("25,315.60", "-289.45", "-1.13%"),
-    ".N225": ("57,564.61", "-2,248.00", "-3.76%"),
+    ".SPX": ("7,066.17", "12.30", "+0.28%", "2026-12-11"),
+    ".IXIC": ("23,587.96", "253.62", "+1.09%", "2026-12-11"),
+    ".DJI": ("48,993.88", "-152.11", "-0.31%", "2026-12-11"),
+    ".FCHI": ("8,230.29", "-30.55", "-0.37%", "2026-12-11"),
+    ".GDAXI": ("25,315.60", "-289.45", "-1.13%", "2026-12-11"),
+    ".N225": ("57,564.61", "-2,248.00", "-3.76%", "2026-12-11"),
+    "EUR=": ("1.0665", "UNCH", "UNCH", "2026-12-11T16:59:00.000-0500"),
+    "JPY=": ("161.78", "+0.27", "+0.17%", "2026-12-11T16:59:00.000-0500"),
+    "GBP=": ("1.2771", "-0.0015", "-0.1175%", "2026-12-11T16:59:00.000-0500"),
+    "CNY=": ("6.703", "-0.0022", "-0.0328%", "2026-12-11T16:59:00.000-0500"),
+    "@LCO.1": ("90.02", "UNCH", "UNCH", "2026-12-11T06:00:00.000+0100"),
+    "@CL.1": ("81.60", "+0.09", "+0.11%", "2026-12-11T16:59:00.000-0500"),
 }
 
 
@@ -50,6 +56,7 @@ def _world_bank(request: httpx.Request) -> httpx.Response:
 
 
 def _cnbc_quote(request: httpx.Request) -> httpx.Response:
+    wanted = (request.url.params.get("symbols") or "").split("|")
     rows = [
         {
             "symbol": symbol,
@@ -58,9 +65,10 @@ def _cnbc_quote(request: httpx.Request) -> httpx.Response:
             "last": values[0],
             "change": values[1],
             "change_pct": values[2],
-            "last_time": "2026-12-11",
+            "last_time": values[3],
         }
         for symbol, values in CNBC_QUOTES.items()
+        if symbol in wanted
     ]
     return httpx.Response(200, json={"FormattedQuoteResult": {"FormattedQuote": rows}})
 
@@ -71,13 +79,6 @@ def _cnbc_chart(request: httpx.Request) -> httpx.Response:
         {"close": "110.0", "tradeTime": "20261211000000"},
     ]
     return httpx.Response(200, json={"barData": {"priceBars": bars}})
-
-
-def _fred(request: httpx.Request) -> httpx.Response:
-    series = request.url.params.get("id") or ""
-    points = ["2026-12-10,50.0", "2026-12-11,49.0"]
-    body = "observation_date," + series + "\n" + "\n".join(points) + "\n"
-    return httpx.Response(200, text=body)
 
 
 def _gold(request: httpx.Request) -> httpx.Response:
@@ -99,8 +100,6 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> TestClient:
             return _cnbc_quote(request)
         if "ts-api.cnbc.com" in url:
             return _cnbc_chart(request)
-        if "fred.stlouisfed.org" in url:
-            return _fred(request)
         if "gold-api.com" in url:
             return _gold(request)
         if "finance.yahoo.com" in url:
@@ -192,11 +191,38 @@ def test_markets_returns_changes_and_commodities(client: TestClient) -> None:
     body = client.get("/api/markets").json()
     items = {item["symbol"]: item for item in body["items"]}
 
-    assert items["EURUSD"]["value"] == 49.0
-    assert items["EURUSD"]["source"].startswith("FRED")
+    assert items["EURUSD"]["value"] == 1.0665
+    assert items["EURUSD"]["source"] == "CNBC"
     assert items["BRENT"]["unit"] == "USD/baril"
     assert items["XAU"]["value"] == 3700.0
     assert len(body["items"]) == 13
+
+
+def test_changes_and_oil_come_from_cnbc(client: TestClient) -> None:
+    body = client.get("/api/markets").json()
+    items = {item["symbol"]: item for item in body["items"]}
+
+    assert "warning" not in body["meta"]
+    assert (
+        body["meta"]["source"]
+        == "CNBC (indices, changes et petrole) et gold-api.com (or)"
+    )
+    # Chez CNBC, "UNCH" veut dire cours inchange : la variation vaut zero.
+    assert items["EURUSD"]["change"] == 0.0
+    assert items["EURUSD"]["change_pct"] == 0.0
+    assert items["EURUSD"]["points"] == [
+        {"date": "2026-12-10", "value": 100.0},
+        {"date": "2026-12-11", "value": 110.0},
+    ]
+    assert items["USDJPY"]["value"] == 161.78
+    assert items["USDJPY"]["change"] == 0.27
+    assert items["GBPUSD"]["change_pct"] == -0.1175
+    assert items["USDCNY"]["value"] == 6.703
+    for symbol, value in (("BRENT", 90.02), ("WTI", 81.6)):
+        assert items[symbol]["source"] == "CNBC"
+        assert items[symbol]["value"] == value
+        assert items[symbol]["unit"] == "USD/baril"
+        assert len(items[symbol]["points"]) == 2
 
 
 def test_gold_curve_uses_daily_history_and_spot(client: TestClient) -> None:
@@ -294,8 +320,6 @@ def test_cnbc_failure_falls_back_to_history(client: TestClient, tmp_path: Path) 
             return httpx.Response(503, text="down")
         if "ts-api.cnbc.com" in url:
             return _cnbc_chart(request)
-        if "fred.stlouisfed.org" in url:
-            return _fred(request)
         if "gold-api.com" in url:
             return _gold(request)
         return httpx.Response(404, json={})

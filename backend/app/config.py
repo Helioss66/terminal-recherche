@@ -45,7 +45,6 @@ MACRO_YEARS = 15
 MACRO_DEFAULT_COUNTRIES = ("USA", "CHN", "DEU", "FRA")
 
 # Ecran 4 : indices, changes, petrole et or.
-FRED_CSV_URL = "https://fred.stlouisfed.org/graph/fredgraph.csv"
 CNBC_QUOTE_URL = "https://quote.cnbc.com/quote-html-webservice/restQuote/symbolType/symbol"
 CNBC_CHART_URL = "https://ts-api.cnbc.com/harmony/app/charts/6M.json"
 GOLD_PRICE_URL = "https://api.gold-api.com/price/XAU"
