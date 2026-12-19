@@ -49,6 +49,9 @@ FRED_CSV_URL = "https://fred.stlouisfed.org/graph/fredgraph.csv"
 CNBC_QUOTE_URL = "https://quote.cnbc.com/quote-html-webservice/restQuote/symbolType/symbol"
 CNBC_CHART_URL = "https://ts-api.cnbc.com/harmony/app/charts/6M.json"
 GOLD_PRICE_URL = "https://api.gold-api.com/price/XAU"
+# Historique quotidien de l'or (contrat a terme COMEX) chez Yahoo Finance.
+GOLD_HISTORY_URL = "https://query1.finance.yahoo.com/v8/finance/chart/GC%3DF"
+GOLD_HISTORY_CACHE_SECONDS = 6 * 3600
 MARKET_CACHE_SECONDS = int(os.environ.get("MARKET_CACHE_SECONDS") or 900)
 MARKET_HISTORY_DAYS = 180
 

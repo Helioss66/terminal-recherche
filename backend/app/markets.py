@@ -376,24 +376,72 @@ class MarketsService:
                 price = float(cached[0]["price"])
                 stamp = str(cached[0]["timestamp"])
 
-        points = self._gold_history(price, stamp)
+        points = self._gold_history(price, stamp, refresh)
         return self._item(series, points, source="gold-api.com (spot)", compare_by_day=True)
 
-    def _gold_history(self, price: float, stamp: str) -> list[dict[str, Any]]:
-        if self.snapshots is None:
-            return [{"date": stamp, "value": price}]
-
+    def _gold_history(self, price: float, stamp: str, refresh: bool) -> list[dict[str, Any]]:
         try:
             observed = datetime.fromisoformat(stamp.replace("Z", "+00:00"))
         except ValueError:
             observed = datetime.now(timezone.utc)
         if observed.tzinfo is None:
             observed = observed.replace(tzinfo=timezone.utc)
-        self.snapshots.save_market_snapshot("XAU", observed, price)
 
-        rows = self.snapshots.market_snapshots("XAU", limit=config.MARKET_HISTORY_DAYS)
-        points = [{"date": moment.isoformat(), "value": float(value)} for moment, value in rows]
-        return points or [{"date": observed.isoformat(), "value": price}]
+        # Les points gardes en local servent de secours si Yahoo ne repond pas.
+        if self.snapshots is not None:
+            self.snapshots.save_market_snapshot("XAU", observed, price)
+
+        daily = self._gold_daily(refresh)
+        if daily:
+            day = observed.date().isoformat()
+            points = [
+                point for point in daily if str(point["date"])[:10] < day
+            ][-config.MARKET_HISTORY_DAYS :]
+            points.append({"date": observed.isoformat(), "value": price})
+            return points[-config.MARKET_HISTORY_DAYS :]
+
+        if self.snapshots is not None:
+            rows = self.snapshots.market_snapshots("XAU", limit=config.MARKET_HISTORY_DAYS)
+            points = [
+                {"date": moment.isoformat(), "value": float(value)} for moment, value in rows
+            ]
+            if points:
+                return points
+        return [{"date": observed.isoformat(), "value": price}]
+
+    def _gold_daily(self, refresh: bool) -> list[dict[str, Any]]:
+        """Cloture quotidienne de l'or sur 6 mois, mise en cache 6 h."""
+        key = "gold_daily"
+        cached = self.cache.load(key, config.GOLD_HISTORY_CACHE_SECONDS)
+        if cached and cached[1] and not refresh:
+            return cached[0]
+        try:
+            response = self._http.get(
+                config.GOLD_HISTORY_URL,
+                params={"range": "6mo", "interval": "1d"},
+                timeout=10.0,
+            )
+            response.raise_for_status()
+            body = response.json()
+            result = (body.get("chart") or {}).get("result") or []
+            stamps = result[0].get("timestamp") or []
+            closes = ((result[0].get("indicators") or {}).get("quote") or [{}])[0].get(
+                "close"
+            ) or []
+            points: list[dict[str, Any]] = []
+            for moment, close in zip(stamps, closes):
+                value = _number(close)
+                if value is None:
+                    continue
+                day = datetime.fromtimestamp(int(moment), timezone.utc).date().isoformat()
+                points.append({"date": day, "value": value})
+            if not points:
+                raise ValueError("serie vide")
+            points.sort(key=lambda point: point["date"])
+            self.cache.store(key, points)
+            return points
+        except (httpx.HTTPError, ValueError, KeyError, TypeError, IndexError):
+            return cached[0] if cached else []
 
     def _item(
         self,

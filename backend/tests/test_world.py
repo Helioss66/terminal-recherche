@@ -103,6 +103,22 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> TestClient:
             return _fred(request)
         if "gold-api.com" in url:
             return _gold(request)
+        if "finance.yahoo.com" in url:
+            return httpx.Response(
+                200,
+                json={
+                    "chart": {
+                        "result": [
+                            {
+                                "timestamp": [1796947200, 1797033600],
+                                "indicators": {
+                                    "quote": [{"close": [3610.0, 3620.0]}]
+                                },
+                            }
+                        ]
+                    }
+                },
+            )
         return httpx.Response(404, json={})
 
     transport = httpx.MockTransport(handler)
@@ -183,18 +199,51 @@ def test_markets_returns_changes_and_commodities(client: TestClient) -> None:
     assert len(body["items"]) == 13
 
 
-def test_gold_change_compares_with_previous_day(client: TestClient, tmp_path: Path) -> None:
+def test_gold_curve_uses_daily_history_and_spot(client: TestClient) -> None:
+    body = client.get("/api/markets").json()
+    gold = next(item for item in body["items"] if item["symbol"] == "XAU")
+
+    assert gold["value"] == 3700.0
+    assert [point["date"] for point in gold["points"]] == [
+        "2026-12-11",
+        "2026-12-12",
+        "2026-12-13T09:00:00+00:00",
+    ]
+    assert [point["value"] for point in gold["points"]] == [3610.0, 3620.0, 3700.0]
+    # La variation compare le spot du jour a la cloture de la veille.
+    assert gold["change"] == 80.0
+    assert round(gold["change_pct"], 2) == 2.21
+
+
+def test_gold_curve_falls_back_to_snapshots_without_yahoo(
+    client: TestClient, tmp_path: Path
+) -> None:
     from datetime import datetime, timezone
 
     db = Database(tmp_path / "terminal.duckdb")
     db.save_market_snapshot("XAU", datetime(2026, 12, 12, 12, tzinfo=timezone.utc), 3600.0)
 
-    body = client.get("/api/markets").json()
-    gold = next(item for item in body["items"] if item["symbol"] == "XAU")
+    def handler(request: httpx.Request) -> httpx.Response:
+        url = str(request.url)
+        if "finance.yahoo.com" in url:
+            return httpx.Response(503, text="down")
+        if "gold-api.com" in url:
+            return _gold(request)
+        return httpx.Response(404, json={})
 
+    markets = MarketsService(
+        tmp_path, snapshots=db, transport=httpx.MockTransport(handler)
+    )
+    app.dependency_overrides[get_markets_service] = lambda: markets
+    try:
+        body = client.get("/api/markets").json()
+    finally:
+        app.dependency_overrides.pop(get_markets_service, None)
+        markets.close()
+
+    gold = next(item for item in body["items"] if item["symbol"] == "XAU")
     assert gold["value"] == 3700.0
     assert gold["change"] == 100.0
-    assert round(gold["change_pct"], 2) == 2.78
     assert len(gold["points"]) == 2
 
 
