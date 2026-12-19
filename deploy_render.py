@@ -132,7 +132,9 @@ def wait_live(token: str, service_id: str) -> str:
         deploys = call(f"https://api.render.com/v1/services/{service_id}/deploys?limit=1", token)
         status = ""
         if deploys:
-            status = unwrap(deploys[0]).get("status", "")
+            first = deploys[0]
+            # Chaque element est enveloppe : {"deploy": {...}}.
+            status = (first.get("deploy") or first).get("status", "")
         print(f"  etat : {status or 'en attente'} {url}")
         if status == "live":
             return url

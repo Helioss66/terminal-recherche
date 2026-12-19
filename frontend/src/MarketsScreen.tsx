@@ -167,9 +167,9 @@ export default function MarketsScreen() {
 
           <p className="footnote">
             Indices : CNBC, derniere seance publiee. Changes et petrole : FRED (St. Louis Fed).
-            Or : cours spot de gold-api.com, courbe : cloture quotidienne du contrat a terme
-            COMEX (Yahoo Finance) sur six mois. Ce ne sont pas des cours en temps reel, et rien ici
-            n'est un conseil en investissement.
+            Or : cours spot de gold-api.com. Courbe : cloture quotidienne de l'or sur six mois
+            (contrat a terme COMEX via Yahoo Finance, ou jeton adosse a l'or PAXG via Kraken).
+            Ce ne sont pas des cours en temps reel, et rien ici n'est un conseil en investissement.
           </p>
         </>
       ) : (

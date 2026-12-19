@@ -247,6 +247,44 @@ def test_gold_curve_falls_back_to_snapshots_without_yahoo(
     assert len(gold["points"]) == 2
 
 
+def test_gold_curve_falls_back_to_kraken_without_yahoo(
+    client: TestClient, tmp_path: Path
+) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        url = str(request.url)
+        if "finance.yahoo.com" in url:
+            return httpx.Response(429, text="too many requests")
+        if "api.kraken.com" in url:
+            rows = [
+                [1796947200, "3600", "3620", "3590", "3610.5", "3612", "10", 5],
+                [1797033600, "3610", "3640", "3600", "3625.0", "3622", "10", 5],
+                [1797120000, "3625", "3660", "3620", "3640.0", "3641", "10", 5],
+            ]
+            return httpx.Response(
+                200, json={"error": [], "result": {"PAXGUSD": rows, "last": 1797120000}}
+            )
+        if "gold-api.com" in url:
+            return _gold(request)
+        return httpx.Response(404, json={})
+
+    markets = MarketsService(tmp_path, transport=httpx.MockTransport(handler))
+    app.dependency_overrides[get_markets_service] = lambda: markets
+    try:
+        body = client.get("/api/markets").json()
+    finally:
+        app.dependency_overrides.pop(get_markets_service, None)
+        markets.close()
+
+    gold = next(item for item in body["items"] if item["symbol"] == "XAU")
+    assert [point["date"] for point in gold["points"]] == [
+        "2026-12-11",
+        "2026-12-12",
+        "2026-12-13T09:00:00+00:00",
+    ]
+    assert [point["value"] for point in gold["points"]] == [3610.5, 3625.0, 3700.0]
+    assert gold["change"] == 75.0
+
+
 def test_cnbc_failure_falls_back_to_history(client: TestClient, tmp_path: Path) -> None:
     """Sans devis CNBC, la derniere cloture de la courbe sert de valeur."""
 

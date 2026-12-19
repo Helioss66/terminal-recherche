@@ -415,33 +415,70 @@ class MarketsService:
         cached = self.cache.load(key, config.GOLD_HISTORY_CACHE_SECONDS)
         if cached and cached[1] and not refresh:
             return cached[0]
-        try:
-            response = self._http.get(
-                config.GOLD_HISTORY_URL,
-                params={"range": "6mo", "interval": "1d"},
-                timeout=10.0,
-            )
-            response.raise_for_status()
-            body = response.json()
-            result = (body.get("chart") or {}).get("result") or []
-            stamps = result[0].get("timestamp") or []
-            closes = ((result[0].get("indicators") or {}).get("quote") or [{}])[0].get(
-                "close"
-            ) or []
-            points: list[dict[str, Any]] = []
-            for moment, close in zip(stamps, closes):
-                value = _number(close)
-                if value is None:
-                    continue
-                day = datetime.fromtimestamp(int(moment), timezone.utc).date().isoformat()
-                points.append({"date": day, "value": value})
-            if not points:
-                raise ValueError("serie vide")
-            points.sort(key=lambda point: point["date"])
-            self.cache.store(key, points)
-            return points
-        except (httpx.HTTPError, ValueError, KeyError, TypeError, IndexError):
-            return cached[0] if cached else []
+        for fetch in (self._gold_daily_yahoo, self._gold_daily_kraken):
+            try:
+                points = fetch()
+            except (httpx.HTTPError, ValueError, KeyError, TypeError, IndexError):
+                continue
+            if points:
+                self.cache.store(key, points)
+                return points
+        return cached[0] if cached else []
+
+    def _gold_daily_yahoo(self) -> list[dict[str, Any]]:
+        response = self._http.get(
+            config.GOLD_HISTORY_URL,
+            params={"range": "6mo", "interval": "1d"},
+            timeout=10.0,
+        )
+        response.raise_for_status()
+        body = response.json()
+        result = (body.get("chart") or {}).get("result") or []
+        stamps = result[0].get("timestamp") or []
+        closes = ((result[0].get("indicators") or {}).get("quote") or [{}])[0].get(
+            "close"
+        ) or []
+        points: list[dict[str, Any]] = []
+        for moment, close in zip(stamps, closes):
+            value = _number(close)
+            if value is None:
+                continue
+            day = datetime.fromtimestamp(int(moment), timezone.utc).date().isoformat()
+            points.append({"date": day, "value": value})
+        if not points:
+            raise ValueError("serie vide")
+        points.sort(key=lambda point: point["date"])
+        return points
+
+    def _gold_daily_kraken(self) -> list[dict[str, Any]]:
+        """Secours : cloture quotidienne de PAXG (1 once d'or) sur Kraken."""
+        response = self._http.get(
+            config.GOLD_HISTORY_BACKUP_URL,
+            params={"pair": "PAXGUSD", "interval": 1440},
+            timeout=10.0,
+        )
+        response.raise_for_status()
+        body = response.json()
+        if body.get("error"):
+            raise ValueError("reponse Kraken en erreur")
+        result = body.get("result") or {}
+        rows = next((value for name, value in result.items() if name != "last"), None)
+        if not isinstance(rows, list):
+            raise ValueError("serie vide")
+        points: list[dict[str, Any]] = []
+        for row in rows:
+            if not isinstance(row, list) or len(row) < 5:
+                continue
+            value = _number(row[4])
+            if value is None:
+                continue
+            day = datetime.fromtimestamp(int(row[0]), timezone.utc).date().isoformat()
+            points.append({"date": day, "value": value})
+        if not points:
+            raise ValueError("serie vide")
+        points = points[-config.MARKET_HISTORY_DAYS :]
+        points.sort(key=lambda point: point["date"])
+        return points
 
     def _item(
         self,
