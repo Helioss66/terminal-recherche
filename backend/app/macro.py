@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -225,7 +226,7 @@ class MacroService:
                         "La Banque mondiale ne repond pas. Reessaie dans un instant."
                     ) from exc
                 document = cached[0]
-                warning = f"Banque mondiale injoignable : cache local utilise ({exc})."
+                warning = "Banque mondiale injoignable : dernieres valeurs en cache."
 
         return document.get("series") or {}, warning, document.get("last_updated")
 
@@ -236,31 +237,48 @@ class MacroService:
         start: int,
         end: int,
     ) -> dict[str, Any]:
-        url = config.WORLD_BANK_URL.format(
-            countries=";".join(codes),
-            indicator=indicator,
-        )
-        response = self._http.get(
-            url,
-            params={"format": "json", "per_page": 2000, "date": f"{start}:{end}"},
-        )
-        response.raise_for_status()
-        body = response.json()
-        if not isinstance(body, list) or len(body) < 2:
-            raise ValueError("reponse inattendue")
-
-        meta = body[0] or {}
-        rows = body[1] or []
+        # Un appel par pays, sans filtre de date : depuis decembre 2026, l'API
+        # renvoie 502 des qu'on demande plusieurs pays ou un intervalle de dates.
         series: dict[str, list[dict[str, Any]]] = {code: [] for code in codes}
-        for row in rows:
-            code = str(row.get("countryiso3code") or "").upper()
-            if code not in series:
-                continue
-            value = row.get("value")
-            if value is None:
-                continue
-            series[code].append({"year": int(row["date"]), "value": float(value)})
+        last_updated: str | None = None
+        for code in codes:
+            body = self._fetch_country(indicator, code)
+            meta = body[0] or {}
+            rows = body[1] or []
+            last_updated = last_updated or meta.get("lastupdated")
+            for row in rows:
+                if str(row.get("countryiso3code") or "").upper() != code:
+                    continue
+                value = row.get("value")
+                if value is None:
+                    continue
+                year = int(row["date"])
+                if year < start or year > end:
+                    continue
+                series[code].append({"year": year, "value": float(value)})
 
         for points in series.values():
             points.sort(key=lambda point: point["year"])
-        return {"last_updated": meta.get("lastupdated"), "series": series}
+        return {"last_updated": last_updated, "series": series}
+
+    def _fetch_country(self, indicator: str, code: str) -> list[Any]:
+        """Un pays, deux essais. Un serveur de l'API peut rester bloque longtemps."""
+        url = config.WORLD_BANK_URL.format(countries=code, indicator=indicator)
+        last_error: Exception | None = None
+        for attempt in range(2):
+            try:
+                response = self._http.get(
+                    url,
+                    params={"format": "json", "per_page": 100},
+                    timeout=8.0,
+                )
+                response.raise_for_status()
+                body = response.json()
+                if not isinstance(body, list) or len(body) < 2:
+                    raise ValueError("reponse inattendue")
+                return body
+            except (httpx.HTTPError, ValueError) as exc:
+                last_error = exc
+                if attempt == 0:
+                    time.sleep(0.5)
+        raise last_error or ValueError("reponse inattendue")

@@ -82,6 +82,18 @@ page, changent d'ecran. Ils restent visibles pendant le defilement.
 Pour avoir l'icone sur l'ecran d'accueil, il faut une adresse https : ouvre-la dans
 Chrome, menu `⋮` > **Installer l'application**.
 
+## 6 ter. En ligne, pour le telephone
+
+Adresse publique : https://terminal-recherche.onrender.com
+
+1. Ouvre cette adresse dans Chrome sur le telephone.
+2. Menu `⋮` > **Installer l'application** (ou *Ajouter a l'ecran d'accueil*).
+3. L'icone **Terminal** apparait avec les autres applications.
+
+Le service gratuit s'endort apres 15 minutes sans visite : la premiere ouverture peut
+prendre une minute, les suivantes sont rapides. L'adresse est publique : toute personne
+qui l'a peut ouvrir le terminal.
+
 ## 7. Si ca ne marche pas
 
 - **"Python n'est pas installe"** : installe Python 3.12 en cochant
